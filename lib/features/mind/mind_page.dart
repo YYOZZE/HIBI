@@ -19,7 +19,10 @@ class MindPage extends StatefulWidget {
 
 class _MindPageState extends State<MindPage> {
   final MindRepository _repo = MindRepository();
+  final TextEditingController _searchController = TextEditingController();
   List<MindNode> _nodes = [];
+  bool _searching = false;
+  String _query = '';
 
   void _onSyncEpoch() {
     _repo.reloadFromDisk().then((_) {
@@ -27,10 +30,16 @@ class _MindPageState extends State<MindPage> {
     });
   }
 
+  void _onRepoChanged() {
+    if (!mounted) return;
+    _refresh();
+  }
+
   @override
   void initState() {
     super.initState();
     UserSyncScheduler.syncEpoch.addListener(_onSyncEpoch);
+    _repo.revision.addListener(_onRepoChanged);
     _repo.ensureLoaded().then((_) {
       if (!mounted) return;
       _refresh();
@@ -41,11 +50,33 @@ class _MindPageState extends State<MindPage> {
   @override
   void dispose() {
     UserSyncScheduler.syncEpoch.removeListener(_onSyncEpoch);
+    _repo.revision.removeListener(_onRepoChanged);
+    _searchController.dispose();
     super.dispose();
   }
 
   void _refresh() {
     setState(() => _nodes = _repo.nodes);
+  }
+
+  List<MindNode> get _visibleNodes {
+    final q = _query.trim().toLowerCase();
+    if (q.isEmpty) return _nodes;
+    return _nodes.where((n) {
+      final title = n.title.toLowerCase();
+      final essence = n.essence.toLowerCase();
+      return title.contains(q) || essence.contains(q);
+    }).toList();
+  }
+
+  void _toggleSearch() {
+    setState(() {
+      _searching = !_searching;
+      if (!_searching) {
+        _query = '';
+        _searchController.clear();
+      }
+    });
   }
 
   Future<void> _importStartupFile() async {
@@ -467,8 +498,29 @@ class _MindPageState extends State<MindPage> {
         surfaceTintColor: Colors.transparent,
         elevation: 0,
         scrolledUnderElevation: 0,
-        title: const Text('思维节点'),
+        title: _searching
+            ? TextField(
+                controller: _searchController,
+                autofocus: true,
+                textInputAction: TextInputAction.search,
+                style: theme.textTheme.titleMedium,
+                decoration: InputDecoration(
+                  hintText: '搜索思维节点',
+                  hintStyle: theme.textTheme.titleMedium?.copyWith(
+                    color: colorScheme.onSurfaceVariant,
+                  ),
+                  border: InputBorder.none,
+                  isDense: true,
+                ),
+                onChanged: (v) => setState(() => _query = v),
+              )
+            : const Text('思维节点'),
         actions: [
+          IconButton(
+            tooltip: _searching ? '关闭搜索' : '搜索',
+            onPressed: _toggleSearch,
+            icon: Icon(_searching ? Icons.close : Icons.search),
+          ),
           TextButton.icon(
             onPressed: _showAddMenu,
             icon: const Icon(Icons.note_add_outlined, size: 20),
@@ -503,11 +555,20 @@ class _MindPageState extends State<MindPage> {
                 ],
               ),
             )
+          : _visibleNodes.isEmpty
+          ? Center(
+              child: Text(
+                '没有找到「${_query.trim()}」',
+                style: theme.textTheme.bodyLarge?.copyWith(
+                  color: colorScheme.onSurfaceVariant,
+                ),
+              ),
+            )
           : ListView.builder(
               padding: const EdgeInsets.all(16),
-              itemCount: _nodes.length,
+              itemCount: _visibleNodes.length,
               itemBuilder: (context, index) {
-                final node = _nodes[index];
+                final node = _visibleNodes[index];
                 return Builder(
                   builder: (itemContext) {
                     return AppGlassStyles.listCard(

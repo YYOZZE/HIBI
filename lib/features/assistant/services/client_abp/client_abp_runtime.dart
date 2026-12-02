@@ -86,7 +86,7 @@ List<Map<String, dynamic>> clientAbpTools() => [
             'members': {
               'type': 'array',
               'items': {'type': 'string'},
-              'description': '如 秘书-Vega、女仆-Luna',
+              'description': '如 Vega、Luna',
             },
           },
           'required': ['title', 'members'],

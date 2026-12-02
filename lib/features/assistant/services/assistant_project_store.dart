@@ -75,7 +75,7 @@ class AssistantProjectStore {
         at: DateTime.now(),
         kind: 'system',
         title: '示例项目',
-        body: '尚未绑定思维导图。长按项目可以绑定。',
+        body: '尚未绑定思维节点。长按项目可以绑定。',
       ),
     ];
     await _writeLog(p.id);

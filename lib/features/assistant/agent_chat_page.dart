@@ -1421,6 +1421,7 @@ class _AgentChatPageState extends State<AgentChatPage> with SingleTickerProvider
                     attachments: _pendingAttachments,
                     onClearTopic: _clearTopicRef,
                     onRemoveAttachment: _removeAttachment,
+                    compact: widget.embedded,
                   ),
                 _ChatInputBar(
                   inputController: _inputController,
@@ -1465,61 +1466,62 @@ class _ComposerContextStrip extends StatelessWidget {
     required this.attachments,
     required this.onClearTopic,
     required this.onRemoveAttachment,
+    this.compact = false,
   });
 
   final MindTopicRef? topicRef;
   final List<ChatAttachment> attachments;
   final VoidCallback onClearTopic;
   final void Function(String id) onRemoveAttachment;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final cs = theme.colorScheme;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 6, 16, 0),
+      padding: EdgeInsets.fromLTRB(compact ? 10 : 16, compact ? 2 : 6, compact ? 10 : 16, 0),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           if (topicRef != null)
             Container(
-              margin: const EdgeInsets.only(bottom: 8),
-              padding: const EdgeInsets.fromLTRB(12, 8, 4, 8),
+              margin: const EdgeInsets.only(bottom: 6),
+              padding: const EdgeInsets.fromLTRB(10, 3, 2, 3),
               decoration: BoxDecoration(
-                color: cs.primary.withOpacity(0.08),
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: cs.outline.withOpacity(0.14)),
+                color: cs.primary.withOpacity(0.1),
+                borderRadius: BorderRadius.circular(999),
+                border: Border.all(color: cs.primary.withOpacity(0.22)),
               ),
               child: Row(
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(Icons.account_tree_outlined, size: 16, color: cs.primary),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          '话题引用 · ${topicRef!.displayLabel}',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: cs.onSurface,
-                            fontWeight: FontWeight.w500,
-                          ),
-                        ),
-                      ],
+                  Icon(Icons.account_tree_outlined, size: 13, color: cs.primary),
+                  const SizedBox(width: 6),
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 240),
+                    child: Text(
+                      topicRef!.displayLabel,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: cs.onSurface,
+                        fontWeight: FontWeight.w500,
+                        letterSpacing: 0.2,
+                      ),
                     ),
                   ),
-                  IconButton(
-                    onPressed: onClearTopic,
-                    tooltip: '关闭引用',
-                    icon: Icon(
-                      Icons.close_rounded,
-                      size: 16,
-                      color: cs.onSurfaceVariant,
+                  InkWell(
+                    onTap: onClearTopic,
+                    borderRadius: BorderRadius.circular(999),
+                    child: Padding(
+                      padding: const EdgeInsets.all(4),
+                      child: Icon(
+                        Icons.close_rounded,
+                        size: 13,
+                        color: cs.onSurfaceVariant,
+                      ),
                     ),
-                    visualDensity: VisualDensity.compact,
-                    constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
                   ),
                 ],
               ),
@@ -2088,18 +2090,22 @@ class _ChatInputBar extends StatelessWidget {
     return Tooltip(
       message: tooltip,
       child: Material(
-        color: colorScheme.onSurface.withOpacity(enabled ? 0.08 : 0.04),
-        borderRadius: BorderRadius.circular(12),
+        color: compact
+            ? Colors.transparent
+            : colorScheme.onSurface.withOpacity(enabled ? 0.08 : 0.04),
+        shape: compact ? const CircleBorder() : null,
+        borderRadius: compact ? null : BorderRadius.circular(12),
         child: InkWell(
           onTap: onPressed,
-          borderRadius: BorderRadius.circular(12),
+          customBorder: compact ? const CircleBorder() : null,
+          borderRadius: compact ? null : BorderRadius.circular(12),
           child: SizedBox(
             width: compact ? 28 : 36,
             height: compact ? 28 : 36,
             child: Icon(
               icon,
               size: compact ? 16 : 20,
-              color: colorScheme.onSurface.withOpacity(enabled ? 0.9 : 0.35),
+              color: colorScheme.onSurface.withOpacity(enabled ? 0.82 : 0.35),
             ),
           ),
         ),
@@ -2116,31 +2122,41 @@ class _ChatInputBar extends StatelessWidget {
     VoidCallback? onTap,
   }) {
     final bg = selected
-        ? colorScheme.primary.withOpacity(0.18)
-        : colorScheme.onSurface.withOpacity(0.07);
+        ? colorScheme.primary.withOpacity(compact ? 0.16 : 0.18)
+        : (compact ? Colors.transparent : colorScheme.onSurface.withOpacity(0.07));
     final fg = selected
         ? colorScheme.primary
-        : colorScheme.onSurface.withOpacity(0.88);
+        : colorScheme.onSurface.withOpacity(compact ? 0.78 : 0.88);
     return Material(
       color: bg,
-      borderRadius: BorderRadius.circular(12),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(999),
+        side: compact
+            ? BorderSide(
+                color: selected
+                    ? colorScheme.primary.withOpacity(0.45)
+                    : colorScheme.outline.withOpacity(0.28),
+              )
+            : BorderSide.none,
+      ),
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(999),
         child: Padding(
           padding: EdgeInsets.symmetric(
-            horizontal: compact ? 8 : 11,
-            vertical: compact ? 4 : 8,
+            horizontal: compact ? 9 : 11,
+            vertical: compact ? 5 : 8,
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(icon, size: compact ? 14 : 16, color: fg),
+              Icon(icon, size: compact ? 13 : 16, color: fg),
               const SizedBox(width: 4),
               Text(
                 label,
                 style: (compact ? theme.textTheme.labelSmall : theme.textTheme.labelMedium)?.copyWith(
                   color: fg,
+                  letterSpacing: compact ? 0.2 : 0,
                   fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
                 ),
               ),

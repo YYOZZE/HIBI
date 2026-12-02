@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 
 import '../../auth/services/account_storage_paths.dart';
 import '../../auth/services/user_sync_scheduler.dart';
@@ -20,6 +21,9 @@ class MindRepository {
   final List<MindNode> _nodes = [];
   List<MindNode> get nodes => List.unmodifiable(_nodes);
 
+  /// 增删改后递增，思维节点列表据此刷新（页面在 IndexedStack 里不会重建）。
+  final ValueNotifier<int> revision = ValueNotifier<int>(0);
+
   /// 确保已从磁盘加载完成（启动时列表为空时调用）
   Future<void> ensureLoaded() => _loadFuture;
 
@@ -37,6 +41,7 @@ class MindRepository {
       }
       _nodes.sort(_compareNodes);
     } catch (_) {}
+    revision.value++;
   }
 
   static int _compareNodes(MindNode a, MindNode b) {
@@ -61,6 +66,7 @@ class MindRepository {
         _nodes.sort(_compareNodes);
       }
     } catch (_) {}
+    revision.value++;
   }
 
   /// 写盘并请求同步；失败时抛出，便于调用方提示用户
@@ -73,6 +79,7 @@ class MindRepository {
   }
 
   Future<MindNode> add(String title, [String essence = '']) async {
+    await ensureLoaded();
     final node = MindNode(
       id: 'node_${DateTime.now().millisecondsSinceEpoch}',
       title: title.trim().isEmpty ? '未命名' : title.trim(),
@@ -80,20 +87,24 @@ class MindRepository {
     );
     _nodes.insert(0, node);
     await _save();
+    revision.value++;
     return node;
   }
 
   /// 插入已经过格式校验和 ID 重建的导入节点。
   Future<void> addImported(MindNode node) async {
+    await ensureLoaded();
     if (_nodes.any((existing) => existing.id == node.id)) {
       throw StateError('导入节点 ID 与现有数据冲突');
     }
     _nodes.insert(0, node);
     _nodes.sort(_compareNodes);
     await _save();
+    revision.value++;
   }
 
   Future<void> update(MindNode node) async {
+    await ensureLoaded();
     node.updatedAt = DateTime.now();
     final idx = _nodes.indexWhere((n) => n.id == node.id);
     if (idx >= 0) {
@@ -103,10 +114,13 @@ class MindRepository {
     }
     _nodes.sort(_compareNodes);
     await _save();
+    revision.value++;
   }
 
   Future<void> delete(String id) async {
+    await ensureLoaded();
     _nodes.removeWhere((n) => n.id == id);
     await _save();
+    revision.value++;
   }
 }

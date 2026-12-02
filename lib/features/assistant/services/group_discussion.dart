@@ -35,7 +35,7 @@ class GroupDiscussion {
 ${ColleagueRoster.butler.role.trim()}
 你现在只决定要不要为当前项目开一间群聊。助手人数是固定的，不能发明新人。
 只输出一个 JSON，不要写别的字：
-{"create":true,"title":"短标题","purpose":"为什么要讨论","members":["秘书-Vega","女仆-Luna"]}
+{"create":true,"title":"短标题","purpose":"为什么要讨论","members":["Vega","Luna"]}
 或不需要时：{"create":false,"reason":"一句话原因"}
 members 从这些现有人员里选 2 到 4 位：$names
 ''',
@@ -152,7 +152,7 @@ class GroupOrchestrator {
         projectId: projectId,
         title: title.isEmpty ? '项目碰头' : title,
         purpose: brief,
-        memberTokens: const ['秘书-Vega', '秘书-Sirius', '女仆-Luna'],
+        memberTokens: const ['Vega', 'Sirius', 'Luna'],
       );
     }
   }

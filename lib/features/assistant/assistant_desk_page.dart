@@ -33,7 +33,7 @@ import 'widgets/return_to_assistant_button.dart';
 
 enum _MonitorKind { log, chat, group }
 
-/// 助理工作台：左项目、中监视器、右同事。管家 / 思维导图 / 日程在监视器下方。
+/// 助理工作台：左项目、中监视器、右同事。管家 / 思维节点 / 日程在监视器下方。
 class AssistantDeskPage extends StatefulWidget {
   const AssistantDeskPage({super.key});
 
@@ -371,7 +371,7 @@ class _AssistantDeskPageState extends State<AssistantDeskPage> {
               children: [
               ListTile(
                 title: Text(project.title, style: const TextStyle(fontWeight: FontWeight.w600)),
-                subtitle: Text(bound == null ? '未绑定思维导图' : '思维导图：${bound.title}'),
+                subtitle: Text(bound == null ? '未绑定思维节点' : '思维节点：${bound.title}'),
               ),
               ListTile(
                 leading: const Icon(Icons.drive_file_rename_outline),
@@ -390,7 +390,7 @@ class _AssistantDeskPageState extends State<AssistantDeskPage> {
               ),
               ListTile(
                 leading: const Icon(Icons.account_tree_outlined),
-                title: const Text('绑定已有思维导图'),
+                title: const Text('绑定已有思维节点'),
                 onTap: () async {
                   Navigator.pop(ctx);
                   final node = await _pickMindNode();
@@ -398,28 +398,28 @@ class _AssistantDeskPageState extends State<AssistantDeskPage> {
                   await _store.bindMind(
                     project.id,
                     node.id,
-                    note: '重新绑定思维导图「${node.title}」',
+                    note: '重新绑定思维节点「${node.title}」',
                   );
                   if (mounted) setState(() {});
                 },
               ),
               ListTile(
                 leading: const Icon(Icons.add_chart_outlined),
-                title: const Text('新建思维导图并绑定'),
+                title: const Text('新建思维节点并绑定'),
                 onTap: () async {
                   Navigator.pop(ctx);
                   final node = await MindRepository.instance.add(project.title);
                   await _store.bindMind(
                     project.id,
                     node.id,
-                    note: '新建并绑定思维导图',
+                    note: '新建并绑定思维节点',
                   );
                   if (mounted) setState(() {});
                 },
               ),
               ListTile(
                 leading: const Icon(Icons.link_off),
-                title: const Text('解绑思维导图'),
+                title: const Text('解绑思维节点'),
                 enabled: project.isBound,
                 onTap: project.isBound
                     ? () async {
@@ -427,7 +427,7 @@ class _AssistantDeskPageState extends State<AssistantDeskPage> {
                         await _store.bindMind(
                           project.id,
                           null,
-                          note: '已解绑思维导图',
+                          note: '已解绑思维节点',
                         );
                         if (mounted) setState(() {});
                       }
@@ -436,14 +436,14 @@ class _AssistantDeskPageState extends State<AssistantDeskPage> {
               ListTile(
                 leading: Icon(Icons.delete_outline, color: Theme.of(ctx).colorScheme.error),
                 title: Text('删除项目', style: TextStyle(color: Theme.of(ctx).colorScheme.error)),
-                subtitle: const Text('不删除已绑定的思维导图'),
+                subtitle: const Text('不删除已绑定的思维节点'),
                 onTap: () async {
                   Navigator.pop(ctx);
                   final ok = await showDialog<bool>(
                     context: context,
                     builder: (d) => AlertDialog(
                       title: const Text('删除项目'),
-                      content: Text('删除「${project.title}」及其工作日志？思维导图会保留。'),
+                      content: Text('删除「${project.title}」及其工作日志？思维节点会保留。'),
                       actions: [
                         TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('取消')),
                         FilledButton(onPressed: () => Navigator.pop(d, true), child: const Text('删除')),
@@ -475,13 +475,13 @@ class _AssistantDeskPageState extends State<AssistantDeskPage> {
     final nodes = MindRepository.instance.nodes;
     if (!mounted) return null;
     if (nodes.isEmpty) {
-      _snack('还没有思维导图，可以先新建一块');
+      _snack('还没有思维节点，可以先新建一个');
       return null;
     }
     return showDialog<MindNode>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('选择思维导图'),
+        title: const Text('选择思维节点'),
         content: SizedBox(
           width: 360,
           height: 320,
@@ -516,7 +516,7 @@ class _AssistantDeskPageState extends State<AssistantDeskPage> {
         context: context,
         builder: (ctx) => AlertDialog(
           title: const Text('未绑定'),
-          content: Text('「${project.title}」还没有绑定思维导图。请长按左侧项目进行绑定。'),
+          content: Text('「${project.title}」还没有绑定思维节点。请长按左侧项目进行绑定。'),
           actions: [
             FilledButton(
               onPressed: () => Navigator.pop(ctx),
@@ -780,7 +780,10 @@ class _AssistantDeskPageState extends State<AssistantDeskPage> {
         child: ListView(
           scrollDirection: Axis.horizontal,
           children: [
+            _colleagueChip(ColleagueRoster.butler),
+            const SizedBox(width: 4),
             for (final s in ColleagueRoster.secretaries) _colleagueChip(s),
+            const SizedBox(width: 4),
             for (final s in ColleagueRoster.maids) _colleagueChip(s),
           ],
         ),
@@ -792,13 +795,14 @@ class _AssistantDeskPageState extends State<AssistantDeskPage> {
       child: ListView(
         children: [
           Text('助手', style: theme.textTheme.labelLarge),
-          const SizedBox(height: 2),
-          _groupLabel(theme, '秘书'),
+          const SizedBox(height: 6),
+          _colleagueTile(ColleagueRoster.butler),
+          _bandDivider(),
           for (final s in ColleagueRoster.secretaries) _colleagueTile(s),
-          _groupLabel(theme, '女仆'),
+          _bandDivider(),
           for (final s in ColleagueRoster.maids) _colleagueTile(s),
           const Padding(
-            padding: EdgeInsets.fromLTRB(4, 10, 4, 8),
+            padding: EdgeInsets.fromLTRB(4, 8, 4, 8),
             child: Divider(height: 1),
           ),
           _groupSection(theme),
@@ -857,15 +861,14 @@ class _AssistantDeskPageState extends State<AssistantDeskPage> {
     );
   }
 
-  Widget _groupLabel(ThemeData theme, String text) {
+  Widget _bandDivider() {
+    final cs = Theme.of(context).colorScheme;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(4, 8, 4, 4),
-      child: Text(
-        text,
-        style: theme.textTheme.labelSmall?.copyWith(
-          color: theme.colorScheme.onSurfaceVariant.withOpacity(0.85),
-          letterSpacing: 0.6,
-        ),
+      padding: const EdgeInsets.fromLTRB(10, 2, 10, 8),
+      child: Divider(
+        height: 1,
+        thickness: 1,
+        color: cs.outline.withOpacity(0.45),
       ),
     );
   }
@@ -903,87 +906,72 @@ class _AssistantDeskPageState extends State<AssistantDeskPage> {
   }
 
   Widget _jumpBar(ThemeData theme) {
-    final butlerOn = _monitor == _MonitorKind.chat && _agentId == ColleagueRoster.butlerId;
-    return SizedBox(
-      height: 52,
-      child: Row(
-        children: [
-          Expanded(
-            child: _jumpButton(
-              theme,
-              icon: Icons.support_agent,
-              label: ColleagueRoster.butler.name,
-              selected: butlerOn,
-              onTap: () => _selectAgent(ColleagueRoster.butler),
+    final cs = theme.colorScheme;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: Colors.white.withOpacity(0.035),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: cs.outline.withOpacity(0.28)),
+      ),
+      child: SizedBox(
+        height: 40,
+        child: Row(
+          children: [
+            Expanded(
+              child: _dockAction(
+                theme,
+                icon: Icons.account_tree_outlined,
+                label: '思维节点',
+                onTap: _openMind,
+              ),
             ),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: _jumpButton(
-              theme,
-              icon: Icons.account_tree_outlined,
-              label: '思维导图',
-              selected: false,
-              onTap: _openMind,
+            Container(
+              width: 1,
+              height: 16,
+              color: cs.outline.withOpacity(0.4),
             ),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: _jumpButton(
-              theme,
-              icon: Icons.event_note_outlined,
-              label: '日程',
-              selected: false,
-              onTap: _openSchedule,
+            Expanded(
+              child: _dockAction(
+                theme,
+                icon: Icons.event_note_outlined,
+                label: '日程',
+                onTap: _openSchedule,
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
 
-  Widget _jumpButton(
+  Widget _dockAction(
     ThemeData theme, {
     required IconData icon,
     required String label,
-    required bool selected,
     required VoidCallback onTap,
   }) {
     final cs = theme.colorScheme;
-    final fg = selected ? cs.onSurface : cs.onSurface.withOpacity(0.92);
+    final fg = cs.onSurface.withOpacity(0.9);
     return Material(
-      color: selected ? cs.primary.withOpacity(0.18) : Colors.white.withOpacity(0.06),
-      borderRadius: BorderRadius.circular(12),
+      color: Colors.transparent,
       child: InkWell(
-        borderRadius: BorderRadius.circular(12),
         onTap: onTap,
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(
-              color: selected ? cs.primary.withOpacity(0.6) : cs.outline.withOpacity(0.38),
-            ),
-          ),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(icon, size: 16, color: fg),
-              const SizedBox(height: 2),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 8),
-                child: Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.labelLarge?.copyWith(
-                    fontSize: 12,
-                    color: fg,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
+        borderRadius: BorderRadius.circular(14),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(icon, size: 15, color: fg),
+            const SizedBox(width: 8),
+            Text(
+              label,
+              style: theme.textTheme.labelLarge?.copyWith(
+                fontSize: 13,
+                letterSpacing: 0.4,
+                fontWeight: FontWeight.w500,
+                color: fg,
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
@@ -1128,7 +1116,7 @@ class _AssistantDeskPageState extends State<AssistantDeskPage> {
     }
     final logs = _store.logsOf(project.id).reversed.toList();
     if (logs.isEmpty) {
-      return const Center(child: Text('还没有记录。和同事说的话、绑定思维导图，都会出现在这里。'));
+      return const Center(child: Text('还没有记录。和同事说的话、绑定思维节点，都会出现在这里。'));
     }
     return ListView.separated(
       padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
