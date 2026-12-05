@@ -30,8 +30,10 @@ import 'services/http_assistant_api.dart';
 import 'services/local_llama_server.dart';
 import 'services/project_group_store.dart';
 import 'widgets/return_to_assistant_button.dart';
+import '../agent_mcp/agent_mcp_dialog.dart';
+import '../agent_mcp/hibi_mcp_server.dart';
 
-enum _MonitorKind { log, chat, group }
+enum _MonitorKind { log, chat, group, mcp }
 
 /// 助理工作台：左项目、中监视器、右同事。管家 / 思维节点 / 日程在监视器下方。
 class AssistantDeskPage extends StatefulWidget {
@@ -56,7 +58,9 @@ class _AssistantDeskPageState extends State<AssistantDeskPage> {
   String? _groupId;
   bool _discussing = false;
   _MonitorKind _monitor = _MonitorKind.log;
+  String? _mcpAgentId;
   String _endpointLabel = const ColleagueEndpoint(mode: ColleagueApiMode.local).label;
+  final HibiMcpServer _mcp = HibiMcpServer.instance;
 
   @override
   void initState() {
@@ -65,6 +69,7 @@ class _AssistantDeskPageState extends State<AssistantDeskPage> {
     _groups.revision.addListener(_onGroupsChanged);
     ProjectGroupStore.speakingId.addListener(_onLlamaStatus);
     GroupOrchestrator.opened.addListener(_onOrchestratedGroup);
+    _mcp.changes.addListener(_onMcp);
     unawaited(_boot());
     unawaited(LocalLlamaServer.ensureRunning().catchError((Object _) {}));
   }
@@ -75,11 +80,16 @@ class _AssistantDeskPageState extends State<AssistantDeskPage> {
     _groups.revision.removeListener(_onGroupsChanged);
     ProjectGroupStore.speakingId.removeListener(_onLlamaStatus);
     GroupOrchestrator.opened.removeListener(_onOrchestratedGroup);
+    _mcp.changes.removeListener(_onMcp);
     _groupInput.dispose();
     super.dispose();
   }
 
   void _onLlamaStatus() {
+    if (mounted) setState(() {});
+  }
+
+  void _onMcp() {
     if (mounted) setState(() {});
   }
 
@@ -95,6 +105,7 @@ class _AssistantDeskPageState extends State<AssistantDeskPage> {
       _projectId = group.projectId;
       _groupId = group.id;
       _agentId = null;
+      _mcpAgentId = null;
       _monitor = _MonitorKind.group;
       _discussing = true;
     });
@@ -181,9 +192,10 @@ class _AssistantDeskPageState extends State<AssistantDeskPage> {
     setState(() {
       _projectId = id;
       _groupId = null;
-      if (_monitor != _MonitorKind.chat) {
+      if (_monitor != _MonitorKind.chat && _monitor != _MonitorKind.mcp) {
         _monitor = _MonitorKind.log;
         _agentId = null;
+        _mcpAgentId = null;
       }
     });
     _publishContext();
@@ -195,6 +207,7 @@ class _AssistantDeskPageState extends State<AssistantDeskPage> {
     setState(() {
       _agentId = spec.id;
       _groupId = null;
+      _mcpAgentId = null;
       _monitor = _MonitorKind.chat;
       _endpointLabel = label;
     });
@@ -205,6 +218,7 @@ class _AssistantDeskPageState extends State<AssistantDeskPage> {
     setState(() {
       _groupId = id;
       _agentId = null;
+      _mcpAgentId = null;
       _monitor = _MonitorKind.group;
     });
   }
@@ -229,6 +243,7 @@ class _AssistantDeskPageState extends State<AssistantDeskPage> {
       setState(() {
         _groupId = group.id;
         _agentId = null;
+        _mcpAgentId = null;
         _monitor = _MonitorKind.group;
       });
     } catch (e) {
@@ -264,6 +279,7 @@ class _AssistantDeskPageState extends State<AssistantDeskPage> {
       _projectId = p.id;
       _monitor = _MonitorKind.log;
       _agentId = null;
+      _mcpAgentId = null;
       _groupId = null;
     });
     ProjectGroupStore.focusedProjectId = p.id;
@@ -457,6 +473,9 @@ class _AssistantDeskPageState extends State<AssistantDeskPage> {
                     if (_projectId == project.id) {
                       _projectId = _store.projects.isEmpty ? null : _store.projects.first.id;
                       _monitor = _MonitorKind.log;
+                      _agentId = null;
+                      _mcpAgentId = null;
+                      _groupId = null;
                     }
                   });
                 },
@@ -785,6 +804,7 @@ class _AssistantDeskPageState extends State<AssistantDeskPage> {
             for (final s in ColleagueRoster.secretaries) _colleagueChip(s),
             const SizedBox(width: 4),
             for (final s in ColleagueRoster.maids) _colleagueChip(s),
+            for (final agent in _mcp.onlineAgents) _mcpAgentChip(agent),
           ],
         ),
       );
@@ -801,6 +821,10 @@ class _AssistantDeskPageState extends State<AssistantDeskPage> {
           for (final s in ColleagueRoster.secretaries) _colleagueTile(s),
           _bandDivider(),
           for (final s in ColleagueRoster.maids) _colleagueTile(s),
+          if (_mcp.onlineAgents.isNotEmpty) ...[
+            _bandDivider(),
+            for (final agent in _mcp.onlineAgents) _mcpAgentTile(agent),
+          ],
           const Padding(
             padding: EdgeInsets.fromLTRB(4, 8, 4, 8),
             child: Divider(height: 1),
@@ -883,6 +907,38 @@ class _AssistantDeskPageState extends State<AssistantDeskPage> {
     );
   }
 
+  Widget _mcpAgentTile(McpAgentLink agent) {
+    final selected = _monitor == _MonitorKind.mcp && _mcpAgentId == agent.id;
+    return _RosterCard(
+      title: agent.name,
+      selected: selected,
+      lampKind: _LampKind.online,
+      onTap: () => _selectMcpAgent(agent.id),
+    );
+  }
+
+  Widget _mcpAgentChip(McpAgentLink agent) {
+    final selected = _monitor == _MonitorKind.mcp && _mcpAgentId == agent.id;
+    return Padding(
+      padding: const EdgeInsets.only(right: 8),
+      child: ChoiceChip(
+        avatar: const _LampDot(kind: _LampKind.online, size: 6),
+        label: Text(agent.name),
+        selected: selected,
+        onSelected: (_) => _selectMcpAgent(agent.id),
+      ),
+    );
+  }
+
+  void _selectMcpAgent(String id) {
+    setState(() {
+      _mcpAgentId = id;
+      _agentId = null;
+      _groupId = null;
+      _monitor = _MonitorKind.mcp;
+    });
+  }
+
   Widget _colleagueChip(StaffSpec spec) {
     final selected = _monitor == _MonitorKind.chat && _agentId == spec.id;
     return Padding(
@@ -933,6 +989,19 @@ class _AssistantDeskPageState extends State<AssistantDeskPage> {
             Expanded(
               child: _dockAction(
                 theme,
+                icon: Icons.hub_outlined,
+                label: 'AGENT MCP',
+                onTap: () => unawaited(showAgentMcpDialog(context)),
+              ),
+            ),
+            Container(
+              width: 1,
+              height: 16,
+              color: cs.outline.withOpacity(0.4),
+            ),
+            Expanded(
+              child: _dockAction(
+                theme,
                 icon: Icons.event_note_outlined,
                 label: '日程',
                 onTap: _openSchedule,
@@ -957,21 +1026,27 @@ class _AssistantDeskPageState extends State<AssistantDeskPage> {
       child: InkWell(
         onTap: onTap,
         borderRadius: BorderRadius.circular(14),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(icon, size: 15, color: fg),
-            const SizedBox(width: 8),
-            Text(
-              label,
-              style: theme.textTheme.labelLarge?.copyWith(
-                fontSize: 13,
-                letterSpacing: 0.4,
-                fontWeight: FontWeight.w500,
-                color: fg,
-              ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 6),
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(icon, size: 15, color: fg),
+                const SizedBox(width: 8),
+                Text(
+                  label,
+                  style: theme.textTheme.labelLarge?.copyWith(
+                    fontSize: 13,
+                    letterSpacing: 0.4,
+                    fontWeight: FontWeight.w500,
+                    color: fg,
+                  ),
+                ),
+              ],
             ),
-          ],
+          ),
         ),
       ),
     );
@@ -1010,6 +1085,9 @@ class _AssistantDeskPageState extends State<AssistantDeskPage> {
     if (_monitor == _MonitorKind.group && group != null) {
       title = group.title;
       subtitle = speakingName == null ? '群聊 · ${group.memberIds.length}人' : '$speakingName 正在发言';
+    } else if (_monitor == _MonitorKind.mcp && _mcpAgentId != null) {
+      title = _mcp.nameOf(_mcpAgentId!);
+      subtitle = _mcp.isOnline(_mcpAgentId!) ? 'Agent 操作记录' : '已经断开';
     } else if (_monitor == _MonitorKind.chat && agent != null) {
       title = agent.name;
       subtitle = '对话记录 · $_endpointLabel';
@@ -1021,7 +1099,13 @@ class _AssistantDeskPageState extends State<AssistantDeskPage> {
       padding: const EdgeInsets.fromLTRB(12, 6, 6, 6),
       child: Row(
         children: [
-          if (_monitor == _MonitorKind.chat && agent != null) ...[
+          if (_monitor == _MonitorKind.mcp && _mcpAgentId != null) ...[
+            _LampDot(
+              kind: _mcp.isOnline(_mcpAgentId!) ? _LampKind.online : _LampKind.idle,
+              size: 7,
+            ),
+            const SizedBox(width: 8),
+          ] else if (_monitor == _MonitorKind.chat && agent != null) ...[
             _LiveLamp(agentId: agent.id, showing: true, size: 7),
             const SizedBox(width: 8),
           ],
@@ -1085,6 +1169,7 @@ class _AssistantDeskPageState extends State<AssistantDeskPage> {
   }
 
   Widget _monitorBody(ThemeData theme) {
+    if (_monitor == _MonitorKind.mcp) return _mcpBody(theme);
     if (_monitor == _MonitorKind.group) return _groupBody(theme);
     if (_monitor == _MonitorKind.chat) {
       final agent = _agentOf(_agentId);
@@ -1215,6 +1300,50 @@ class _AssistantDeskPageState extends State<AssistantDeskPage> {
     );
   }
 
+  Widget _mcpBody(ThemeData theme) {
+    final id = _mcpAgentId;
+    if (id == null) {
+      return const Center(child: Text('选择右侧接入的 Agent'));
+    }
+    final logs = _mcp.logsOf(id);
+    if (logs.isEmpty) {
+      return const Center(
+        child: Padding(
+          padding: EdgeInsets.all(24),
+          child: Text(
+            '还没有操作。这个 Agent 查看或修改思维节点、日程、传输和资料时，会写在这里。',
+            textAlign: TextAlign.center,
+          ),
+        ),
+      );
+    }
+    return ListView.separated(
+      padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
+      itemCount: logs.length,
+      separatorBuilder: (_, __) => const SizedBox(height: 8),
+      itemBuilder: (context, i) {
+        final entry = logs[i];
+        final stamp =
+            '${entry.at.month.toString().padLeft(2, '0')}-${entry.at.day.toString().padLeft(2, '0')} '
+            '${entry.at.hour.toString().padLeft(2, '0')}:${entry.at.minute.toString().padLeft(2, '0')}';
+        final cs = theme.colorScheme;
+        return DecoratedBox(
+          decoration: BoxDecoration(
+            color: cs.surface.withOpacity(0.55),
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+            child: Text(
+              '$stamp  ${entry.text}',
+              style: theme.textTheme.bodySmall?.copyWith(height: 1.4),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
   Widget _logTile(ThemeData theme, WorkLogEntry entry) {
     final stamp =
         '${entry.at.month.toString().padLeft(2, '0')}-${entry.at.day.toString().padLeft(2, '0')} '
@@ -1250,6 +1379,7 @@ class _RosterCard extends StatelessWidget {
     required this.onTap,
     this.meta,
     this.agentId,
+    this.lampKind,
     this.bound = false,
     this.width,
     this.onLongPress,
@@ -1259,6 +1389,7 @@ class _RosterCard extends StatelessWidget {
   final String? meta;
   final bool selected;
   final String? agentId;
+  final _LampKind? lampKind;
   final bool bound;
   final double? width;
   final VoidCallback onTap;
@@ -1289,7 +1420,9 @@ class _RosterCard extends StatelessWidget {
               ),
               child: Row(
                 children: [
-                  if (agentId != null)
+                  if (lampKind != null)
+                    _LampDot(kind: lampKind!)
+                  else if (agentId != null)
                     _LiveLamp(agentId: agentId!, showing: selected)
                   else
                     _LampDot(kind: bound ? _LampKind.bound : _LampKind.idle),
@@ -1326,7 +1459,7 @@ class _RosterCard extends StatelessWidget {
   }
 }
 
-enum _LampKind { idle, showing, working, done, bound }
+enum _LampKind { idle, showing, working, done, bound, online }
 
 /// 跟随某个助手的发送状态：工作中呼吸、刚完成闪一下、正在监视器里则常亮。
 class _LiveLamp extends StatefulWidget {
@@ -1473,6 +1606,7 @@ class _LampDotState extends State<_LampDot> with SingleTickerProviderStateMixin 
       _LampKind.working => const Color(0xFF38BDF8),
       _LampKind.done => const Color(0xFF4ADE80),
       _LampKind.bound => const Color(0xFF86EFAC),
+      _LampKind.online => const Color(0xFF4ADE80),
     };
     final pulsing = widget.kind == _LampKind.working || widget.kind == _LampKind.done;
     return AnimatedBuilder(

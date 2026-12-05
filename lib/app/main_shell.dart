@@ -18,6 +18,7 @@ import '../features/profile/profile_page.dart';
 import '../features/schedule/schedule_event_store.dart';
 import '../features/schedule/schedule_page.dart';
 import '../features/schedule/schedule_reminder_service.dart';
+import '../features/agent_mcp/hibi_mcp_server.dart';
 import '../features/transfer/transfer_page.dart';
 
 /// 主壳：图三毛玻璃全局背景 + 底部导航五大功能模块
@@ -43,6 +44,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
     AuthRepository.instance.githubAccessGrantedNotifier
         .addListener(_maybePromptImport);
     WidgetsBinding.instance.addPostFrameCallback((_) => _maybePromptImport());
+    unawaited(HibiMcpServer.instance.ensureStarted());
   }
 
   @override

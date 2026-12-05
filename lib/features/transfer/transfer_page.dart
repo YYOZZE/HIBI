@@ -23,6 +23,7 @@ import 'models/transfer_device.dart';
 import 'service/lan_discovery_service.dart';
 import 'service/transfer_client.dart';
 import 'service/transfer_server.dart';
+import 'transfer_device_hub.dart';
 import 'transfer_file_actions.dart';
 import 'transfer_port_config.dart';
 
@@ -151,6 +152,7 @@ class _TransferPageState extends State<TransferPage> {
             else
               _devices.add(d);
           });
+          _publishDevices();
         }
       },
       onError: (e, _) {
@@ -205,6 +207,7 @@ class _TransferPageState extends State<TransferPage> {
       if (hasExpired) {
         setState(() =>
             _devices.removeWhere((device) => device.lastSeen.isBefore(cutoff)));
+        _publishDevices();
       }
     });
     _loadQueuedSendPaths();
@@ -473,6 +476,7 @@ class _TransferPageState extends State<TransferPage> {
       _devices.clear();
       _discoveryError = null;
     });
+    _publishDevices();
     await _startServices();
   }
 
@@ -906,9 +910,14 @@ class _TransferPageState extends State<TransferPage> {
     }
     _receiveProgressSubs.clear();
     _deviceCleanupTimer?.cancel();
+    TransferDeviceHub.publish(const []);
     _discovery.dispose();
     _server.dispose();
     super.dispose();
+  }
+
+  void _publishDevices() {
+    TransferDeviceHub.publish(List<TransferDevice>.from(_devices));
   }
 
   /// 按设备平台返回对应图标（附近设备列表与选择设备弹窗使用）
