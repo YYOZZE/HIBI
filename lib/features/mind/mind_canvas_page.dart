@@ -162,6 +162,8 @@ class _MindCanvasPageState extends State<MindCanvasPage> {
   final Map<String, Offset> _blockDragPointerOffset = {};
   /// 最近一次本地交互时间；交互后短暂抑制远端覆盖，减少拖拽跳动
   DateTime? _lastUserInteractionAt;
+  /// 本页曾经见过的画布元素。保存时用它区分“用户删掉的”和“外部新写入、本页还没装上的”。
+  final Set<String> _seenItemIds = {};
 
   late final AssistantRepository _assistantRepo = AssistantRepository();
   late final AssistantApi _assistantApi = ApiConfig.isAssistantApiConfigured
@@ -371,6 +373,7 @@ class _MindCanvasPageState extends State<MindCanvasPage> {
     UserSyncScheduler.syncEpoch.addListener(_onSyncEpochRefreshEntitlements);
     AuthRepository.instance.currentUserNotifier
         .addListener(_onUserChangedRefreshEntitlements);
+    widget.repository.revision.addListener(_onRepositoryRevision);
     _refreshCanvasEntitlements(forceRefresh: false);
     ScheduleEventStore.instance.ensureLoaded().then((_) {
       if (!mounted) return;
@@ -384,13 +387,7 @@ class _MindCanvasPageState extends State<MindCanvasPage> {
         if (!mounted) return;
         final box = _viewportKey.currentContext?.findRenderObject() as RenderBox?;
         if (box != null && box.hasSize) {
-          setState(() {
-            _pan = Offset(
-              box.size.width / 2 - _scale * _canvasWidth / 2,
-              box.size.height / 2 - _scale * _canvasHeight / 2,
-            );
-            _clampPan();
-          });
+          setState(() => _frameContent(box));
         }
         // 背景与元素两帧布局完成，通知可关闭加载页（无论是否拿到视口尺寸都关闭，避免卡在加载页）
         widget.onLoadComplete?.call();
@@ -405,6 +402,7 @@ class _MindCanvasPageState extends State<MindCanvasPage> {
     UserSyncScheduler.syncEpoch.removeListener(_onSyncEpochRefreshEntitlements);
     AuthRepository.instance.currentUserNotifier
         .removeListener(_onUserChangedRefreshEntitlements);
+    widget.repository.revision.removeListener(_onRepositoryRevision);
     _realtimePullTimer?.cancel();
     super.dispose();
   }
@@ -466,6 +464,7 @@ class _MindCanvasPageState extends State<MindCanvasPage> {
     _items = widget.project.canvasItems
         .map((e) => CanvasItem.fromJson(Map<String, dynamic>.from(e)))
         .toList();
+    _seenItemIds.addAll(_items.map((e) => e.id));
     _pullBlockRemindersFromSchedule();
     final changed = _clampAllItemsToCanvas();
     _syncBlockRemindersToSchedule();
@@ -520,10 +519,14 @@ class _MindCanvasPageState extends State<MindCanvasPage> {
     return changed;
   }
 
-  /// 串行化保存：先等待上一次写盘完成，再写入当前 _items，避免并发写导致最后一条未落盘
+  /// 串行化保存：先等待上一次写盘完成，再写入当前 _items，避免并发写导致最后一条未落盘。
+  /// 外部（例如 MCP）在页面打开后追加的元素不在 [_items] 里，这里按编号并回去，避免一次点击把它们整页盖掉。
   Future<void> _saveItems() async {
     await (_pendingSave ?? Future.value());
-    widget.project.canvasItems = _items.map((e) => e.toJson()).toList();
+    widget.project.canvasItems = _mergedCanvasItems();
+    _seenItemIds
+      ..clear()
+      ..addAll(widget.project.canvasItems.map((e) => (e['id'] ?? '').toString()));
     widget.project.updatedAt = DateTime.now();
     _lastLocalSaveTime = DateTime.now();
     _syncBlockRemindersToSchedule();
@@ -1262,7 +1265,7 @@ class _MindCanvasPageState extends State<MindCanvasPage> {
     _saveItems();
   }
 
-  /// 总览：缩放 100%，并将聚焦位置移到画布中央
+  /// 总览：把已有内容缩放到一屏里。没有内容时仍看向画布中央。
   void _fitOverview() {
     final box = _viewportKey.currentContext?.findRenderObject() as RenderBox?;
     if (box == null || !box.hasSize) {
@@ -1272,14 +1275,129 @@ class _MindCanvasPageState extends State<MindCanvasPage> {
       });
       return;
     }
+    setState(() => _frameContent(box));
+  }
+
+  /// 外部写入后刷新本页。正在拖拽或刚点过画布时不打断。
+  void _onRepositoryRevision() {
+    if (!mounted) return;
+    if (_pendingSave != null || _hasActiveCanvasInteraction) return;
+    final lastInteraction = _lastUserInteractionAt;
+    if (lastInteraction != null &&
+        DateTime.now().difference(lastInteraction) <
+            const Duration(milliseconds: 700)) {
+      return;
+    }
+    MindNode? freshNode;
+    for (final n in widget.repository.nodes) {
+      if (n.id == widget.project.id) {
+        freshNode = n;
+        break;
+      }
+    }
+    if (freshNode == null) return;
+    final localJson = jsonEncode(_items.map((e) => e.toJson()).toList());
+    final remoteJson = jsonEncode(freshNode.canvasItems);
+    if (localJson == remoteJson) return;
+    final previousBounds = _contentBounds();
+    widget.project.updatedAt = freshNode.updatedAt;
+    widget.project.canvasItems =
+        freshNode.canvasItems.map((e) => Map<String, dynamic>.from(e)).toList();
     setState(() {
+      _items = widget.project.canvasItems
+          .map((e) => CanvasItem.fromJson(Map<String, dynamic>.from(e)))
+          .toList();
+      _seenItemIds.addAll(_items.map((e) => e.id));
+      _pullBlockRemindersFromSchedule();
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final box = _viewportKey.currentContext?.findRenderObject() as RenderBox?;
+      final bounds = _contentBounds();
+      if (box == null || !box.hasSize || bounds == null) return;
+      final shouldFrame = previousBounds == null || !_boundsVisible(bounds, box);
+      if (shouldFrame) setState(() => _frameContent(box));
+    });
+  }
+
+  Rect? _contentBounds() {
+    if (_items.isEmpty) return null;
+    final bounds = _computeContentBounds();
+    if (bounds.width <= 0 && bounds.height <= 0) return null;
+    return bounds;
+  }
+
+  bool _boundsVisible(Rect bounds, RenderBox box) {
+    final view = Rect.fromLTWH(
+      -_pan.dx / _scale,
+      -_pan.dy / _scale,
+      box.size.width / _scale,
+      box.size.height / _scale,
+    );
+    return view.overlaps(bounds);
+  }
+
+  /// 有内容时按包围盒缩放到视口里；没有内容时看向画布几何中心。
+  void _frameContent(RenderBox box) {
+    final bounds = _contentBounds();
+    if (bounds == null) {
       _scale = 1.0;
       _pan = Offset(
         box.size.width / 2 - _canvasWidth / 2,
         box.size.height / 2 - _canvasHeight / 2,
       );
       _clampPan();
-    });
+      return;
+    }
+    const pad = 48.0;
+    final availW = math.max(80.0, box.size.width - pad * 2);
+    final availH = math.max(80.0, box.size.height - pad * 2);
+    var scale = math.min(availW / bounds.width, availH / bounds.height);
+    scale = scale.clamp(0.1, 1.0);
+    _scale = scale;
+    final center = bounds.center;
+    _pan = Offset(
+      box.size.width / 2 - center.dx * scale,
+      box.size.height / 2 - center.dy * scale,
+    );
+    _clampPan();
+  }
+
+  List<Map<String, dynamic>> _mergedCanvasItems() {
+    final local = _items.map((e) => e.toJson()).toList();
+    final localById = <String, Map<String, dynamic>>{
+      for (final item in local)
+        if ((item['id'] ?? '').toString().isNotEmpty) (item['id'] ?? '').toString(): item,
+    };
+    MindNode? fresh;
+    for (final n in widget.repository.nodes) {
+      if (n.id == widget.project.id) {
+        fresh = n;
+        break;
+      }
+    }
+    final merged = <Map<String, dynamic>>[];
+    final used = <String>{};
+    for (final raw in fresh?.canvasItems ?? const <Map<String, dynamic>>[]) {
+      final id = (raw['id'] ?? '').toString();
+      if (id.isEmpty) continue;
+      if (_seenItemIds.contains(id)) {
+        final kept = localById[id];
+        if (kept != null) {
+          merged.add(kept);
+          used.add(id);
+        }
+      } else {
+        merged.add(Map<String, dynamic>.from(raw));
+        used.add(id);
+      }
+    }
+    for (final item in local) {
+      final id = (item['id'] ?? '').toString();
+      if (id.isEmpty || used.contains(id)) continue;
+      merged.add(item);
+    }
+    return merged;
   }
 
   /// 白板「助理」入口：查找或创建与当前项目同名的自动创建智能体，进入对话

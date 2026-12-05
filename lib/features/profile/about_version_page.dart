@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../app/app_edition.dart';
 import '../../app/app_glass_styles.dart';
 import '../../app/app_version.dart';
 import '../../app/frosted_background.dart';
@@ -75,23 +76,29 @@ class _AboutVersionPageState extends State<AboutVersionPage> {
               children: [
                 const SizedBox(height: 24),
                 Center(
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(22),
-                    child: Image.asset(
-                      // 跟随系统亮/暗：系统深色用深灰版，否则浅灰版
-                      MediaQuery.platformBrightnessOf(context) == Brightness.dark
-                          ? 'xhb-image/1_1_dark.png'
-                          : 'xhb-image/1_1.png',
-                      width: 96,
-                      height: 96,
-                      fit: BoxFit.cover,
-                    ),
-                  ),
+                  child: kIsTsingEdition
+                      ? Image.asset(
+                          'HB-TSING版本/brand/logo.png',
+                          width: 240,
+                          height: 120,
+                          fit: BoxFit.contain,
+                        )
+                      : ClipRRect(
+                          borderRadius: BorderRadius.circular(22),
+                          child: Image.asset(
+                            MediaQuery.platformBrightnessOf(context) == Brightness.dark
+                                ? 'xhb-image/1_1_dark.png'
+                                : 'xhb-image/1_1.png',
+                            width: 96,
+                            height: 96,
+                            fit: BoxFit.cover,
+                          ),
+                        ),
                 ),
                 const SizedBox(height: 20),
                 Center(
                   child: Text(
-                    '当前版本  V $kAppDisplayVersion',
+                    '当前版本  V $kEditionVersionLabel',
                     style: theme.textTheme.titleMedium?.copyWith(
                       color: cs.onSurface,
                       fontWeight: FontWeight.w500,
@@ -99,6 +106,21 @@ class _AboutVersionPageState extends State<AboutVersionPage> {
                   ),
                 ),
                 const SizedBox(height: 24),
+                if (kIsTsingEdition)
+                  AppGlassStyles.section(
+                    context,
+                    child: Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: Text(
+                        '青合作社定制版。功能与希比 $kAppDisplayVersion 相同，界面使用 TSING 设计语言。此版本单独交付，不跟随希比公开更新。',
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          color: cs.onSurfaceVariant,
+                          height: 1.45,
+                        ),
+                      ),
+                    ),
+                  )
+                else
                 ValueListenableBuilder<AppUpdateStatus?>(
                   valueListenable: AppUpdateService.instance.statusNotifier,
                   builder: (context, status, _) {
@@ -114,7 +136,9 @@ class _AboutVersionPageState extends State<AboutVersionPage> {
                 const SizedBox(height: 48),
                 Center(
                   child: Text(
-                    'Copyright © 2014 - 2025 三端同步助手. All Rights Reserved',
+                    kIsTsingEdition
+                        ? '青合作社 TSINGCOOP  ·  TSING-PM'
+                        : 'Copyright © 2014 - 2025 三端同步助手. All Rights Reserved',
                     textAlign: TextAlign.center,
                     style: theme.textTheme.bodySmall?.copyWith(
                       color: cs.onSurfaceVariant,

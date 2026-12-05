@@ -9,6 +9,18 @@ class AppTheme {
 
   /// Logo 蓝（点缀色，暗色/亮色主题主色）
   static const Color logoBlue = Color(0xFF1976D2);
+
+  /// 青合作社 TSING V1.1。亮青只做高光，纸是底，白是卡。
+  static const Color tsingPaper = Color(0xFFF8FBFB);
+  static const Color tsingCard = Color(0xFFFFFFFF);
+  static const Color tsingInk = Color(0xFF172023);
+  static const Color tsingDim = Color(0xFF4E6063);
+  static const Color tsingMute = Color(0xFF647678);
+  static const Color tsingAccent = Color(0xFF009DA0);
+  static const Color tsingAccentInk = Color(0xFF008082);
+  static const Color tsingOnAccent = Color(0xFF063536);
+  static const Color tsingBorder = Color.fromRGBO(84, 84, 84, 0.14);
+  static const Color tsingBorderStrong = Color.fromRGBO(84, 84, 84, 0.24);
   static const Color logoBlueLight = Color(0xFF42A5F5);
 
   /// hibi 主题：深紫主色
@@ -2062,6 +2074,146 @@ class AppTheme {
           themeId: AppThemeId.earthrealm,
           useImageBackground: false,
           solidBackgroundColor: _earthBg,
+        ),
+      ],
+    );
+  }
+
+  /// 青合作社定制版：纸底、白卡、青只用于强调。按钮是胶囊。
+  static ThemeData get tsingTheme {
+    const border = tsingBorder;
+    final theme = ThemeData(
+      useMaterial3: true,
+      brightness: Brightness.light,
+      colorScheme: const ColorScheme.light(
+        primary: tsingAccent,
+        onPrimary: tsingOnAccent,
+        primaryContainer: Color(0x1F00FFFF),
+        onPrimaryContainer: tsingAccentInk,
+        secondary: tsingAccentInk,
+        onSecondary: tsingCard,
+        surface: tsingCard,
+        onSurface: tsingInk,
+        surfaceContainerHighest: Color(0xFFF4FAFA),
+        onSurfaceVariant: tsingDim,
+        outline: tsingBorderStrong,
+        error: Color(0xFFB42318),
+        onError: Colors.white,
+      ),
+      scaffoldBackgroundColor: Colors.transparent,
+      textTheme: _baseTextTheme(
+        onSurface: tsingInk,
+        onSurfaceVariant: tsingDim,
+        titleWeight: FontWeight.w700,
+      ),
+      appBarTheme: const AppBarTheme(
+        backgroundColor: Colors.transparent,
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+        scrolledUnderElevation: 0,
+        iconTheme: IconThemeData(color: tsingInk),
+        titleTextStyle: TextStyle(
+          color: tsingInk,
+          fontSize: _fontSizeAppBar,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
+      navigationBarTheme: NavigationBarThemeData(
+        backgroundColor: tsingCard,
+        elevation: 0,
+        height: 64,
+        indicatorColor: const Color(0x1700FFFF),
+        overlayColor: WidgetStateProperty.all(Colors.transparent),
+        indicatorShape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        iconTheme: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.selected)) {
+            return const IconThemeData(color: tsingAccent, size: 24);
+          }
+          return const IconThemeData(color: tsingDim, size: 24);
+        }),
+        labelTextStyle: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.selected)) {
+            return const TextStyle(color: tsingAccentInk, fontSize: 13, fontWeight: FontWeight.w700);
+          }
+          return const TextStyle(color: tsingMute, fontSize: 12, fontWeight: FontWeight.w400);
+        }),
+      ),
+      cardTheme: CardTheme(
+        color: tsingCard,
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(18),
+          side: const BorderSide(color: border),
+        ),
+      ),
+      dialogTheme: DialogTheme(
+        backgroundColor: tsingCard,
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(18),
+          side: const BorderSide(color: border),
+        ),
+        titleTextStyle: const TextStyle(color: tsingInk, fontSize: 18, fontWeight: FontWeight.w700),
+        contentTextStyle: const TextStyle(color: tsingDim, fontSize: 14, height: 1.45),
+      ),
+      inputDecorationTheme: InputDecorationTheme(
+        filled: true,
+        fillColor: tsingCard,
+        hintStyle: const TextStyle(color: tsingMute),
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(10),
+          borderSide: const BorderSide(color: tsingBorderStrong),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(10),
+          borderSide: const BorderSide(color: tsingAccentInk, width: 1.4),
+        ),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+      ),
+      bottomSheetTheme: const BottomSheetThemeData(
+        backgroundColor: tsingCard,
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+        ),
+      ),
+      filledButtonTheme: FilledButtonThemeData(
+        style: ButtonStyle(
+          backgroundColor: WidgetStateProperty.resolveWith((states) {
+            if (states.contains(WidgetState.disabled)) return tsingAccent.withOpacity(0.45);
+            return tsingAccent;
+          }),
+          foregroundColor: WidgetStateProperty.all(tsingOnAccent),
+          elevation: WidgetStateProperty.all(0),
+          padding: WidgetStateProperty.all(const EdgeInsets.symmetric(horizontal: 22, vertical: 12)),
+          shape: WidgetStateProperty.all(const StadiumBorder()),
+        ),
+      ),
+      outlinedButtonTheme: OutlinedButtonThemeData(
+        style: ButtonStyle(
+          backgroundColor: WidgetStateProperty.all(tsingCard),
+          foregroundColor: WidgetStateProperty.all(tsingInk),
+          side: WidgetStateProperty.all(const BorderSide(color: tsingBorderStrong)),
+          padding: WidgetStateProperty.all(const EdgeInsets.symmetric(horizontal: 22, vertical: 12)),
+          shape: WidgetStateProperty.all(const StadiumBorder()),
+        ),
+      ),
+      textButtonTheme: TextButtonThemeData(
+        style: ButtonStyle(
+          foregroundColor: WidgetStateProperty.all(tsingAccentInk),
+          shape: WidgetStateProperty.all(const StadiumBorder()),
+        ),
+      ),
+    );
+    return theme.copyWith(
+      extensions: <ThemeExtension<dynamic>>[
+        const HibiThemeExtension(
+          themeId: AppThemeId.light,
+          useImageBackground: false,
+          solidBackgroundColor: tsingPaper,
         ),
       ],
     );

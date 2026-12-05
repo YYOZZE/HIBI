@@ -10,6 +10,7 @@ import 'profile_edit_page.dart';
 import 'services/app_update_service.dart';
 import 'value_added_page.dart';
 import 'agile_course_page.dart';
+import '../../app/app_edition.dart';
 import '../../app/app_glass_styles.dart';
 import '../../app/frosted_background.dart';
 
@@ -354,8 +355,22 @@ class ProfilePage extends StatelessWidget {
             colorScheme,
             theme,
             icon: Icons.palette_outlined,
-            title: '主题设置',
+            title: kIsTsingEdition ? '设计语言' : '主题设置',
+            subtitle: kIsTsingEdition ? '青合作社 TSING V1.1' : null,
             onTap: () {
+              if (kIsTsingEdition) {
+                showDialog<void>(
+                  context: context,
+                  builder: (ctx) => AlertDialog(
+                    title: const Text('设计语言'),
+                    content: const Text('本定制版固定使用青合作社 TSING 设计语言 V1.1：纸底、白卡，亮青只做强调。'),
+                    actions: [
+                      FilledButton(onPressed: () => Navigator.pop(ctx), child: const Text('知道了')),
+                    ],
+                  ),
+                );
+                return;
+              }
               Navigator.of(context).push(
                 MaterialPageRoute<void>(
                   builder: (context) => const ThemeSettingsPage(),

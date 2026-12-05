@@ -7,6 +7,8 @@ import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../app/app_version.dart';
+import '../auth/services/auth_repository.dart';
+import '../mind/services/mind_repository.dart';
 import 'hibi_mcp_tools.dart';
 
 /// 已经握手过的外部 Agent。十分钟没有请求就从名单里拿掉。
@@ -42,6 +44,7 @@ class HibiMcpServer {
   Future<void>? _starting;
   String? _token;
   String? startError;
+  DateTime? _startedAt;
 
   final Map<String, McpAgentLink> _agents = {};
   final Map<String, String> _names = {};
@@ -75,7 +78,15 @@ class HibiMcpServer {
     final bound = port;
     final secret = _token;
     if (bound == null || secret == null) return null;
-    return '请接入希比 HIBI 的 MCP（Streamable HTTP）：URL 是 http://127.0.0.1:$bound/mcp ，每个请求加上请求头 Authorization: Bearer $secret 。连上后你可以管理思维节点、日程、文件传输和我的资料。';
+    final file = discoveryFilePath ?? '用户主目录下的 hibi.mcp.json';
+    return '请接入希比 HIBI 的 MCP（Streamable HTTP）：URL 是 http://127.0.0.1:$bound/mcp ，每个请求加上请求头 Authorization: Bearer $secret 。若重启后端口变了，改读 $file，不要写死端口。健康检查是 http://127.0.0.1:$bound/health 。连上后你可以管理思维节点、日程、文件传输和我的资料。画布上的方块可以指定位置和大小。';
+  }
+
+  /// 固定发现文件。客户端只认这个路径，不把端口写死。
+  String? get discoveryFilePath {
+    final home = Platform.environment['USERPROFILE'] ?? Platform.environment['HOME'];
+    if (home == null || home.isEmpty) return null;
+    return '$home${Platform.pathSeparator}hibi.mcp.json';
   }
 
   Future<void> ensureStarted() async {
@@ -111,7 +122,9 @@ class HibiMcpServer {
         return;
       }
       _server = bound;
+      _startedAt = DateTime.now();
       startError = null;
+      await _writeDiscovery();
       _pruneTimer ??= Timer.periodic(const Duration(seconds: 30), (_) => _prune());
       bound.listen(_onRequest, onError: (Object e) {
         debugPrint('[HIBI-MCP] $e');
@@ -153,6 +166,10 @@ class HibiMcpServer {
       return;
     }
     final path = request.uri.path;
+    if (request.method == 'GET' && (path == '/health' || path == '/health/')) {
+      await _writeHealth(request);
+      return;
+    }
     if (path != '/mcp' && path != '/mcp/') {
       await _json(request, HttpStatus.notFound, {
         'jsonrpc': '2.0',
@@ -215,6 +232,14 @@ class HibiMcpServer {
     }
 
     final session = request.headers.value('mcp-session-id');
+    if (decoded is Map && _sessionIsStale(decoded, session)) {
+      await _json(request, HttpStatus.notFound, {
+        'jsonrpc': '2.0',
+        'id': decoded['id'],
+        'error': {'code': -32002, 'message': '会话已失效，请重新 initialize'},
+      });
+      return;
+    }
     if (decoded is List) {
       final replies = <Map<String, dynamic>>[];
       for (final item in decoded) {
@@ -244,6 +269,57 @@ class HibiMcpServer {
       return;
     }
     await _json(request, HttpStatus.ok, reply);
+  }
+
+  bool _sessionIsStale(Object message, String? session) {
+    if (message is! Map) return false;
+    final method = (message['method'] ?? '').toString();
+    if (method == 'initialize') return false;
+    if (session == null || session.isEmpty) return false;
+    return !_sessionAgent.containsKey(session);
+  }
+
+  Future<void> _writeDiscovery() async {
+    final path = discoveryFilePath;
+    final bound = _server;
+    final secret = _token;
+    if (path == null || bound == null || secret == null) return;
+    final started = _startedAt ?? DateTime.now();
+    final body = <String, Object?>{
+      'port': bound.port,
+      'token': secret,
+      'version': kAppDisplayVersion,
+      'pid': pid,
+      'started_at': started.toIso8601String(),
+      'url': 'http://127.0.0.1:${bound.port}/mcp',
+      'health': 'http://127.0.0.1:${bound.port}/health',
+    };
+    try {
+      await File(path).writeAsString(const JsonEncoder.withIndent('  ').convert(body));
+    } catch (e) {
+      debugPrint('[HIBI-MCP] discovery file: $e');
+    }
+  }
+
+  Future<void> _writeHealth(HttpRequest request) async {
+    final started = _startedAt ?? DateTime.now();
+    var dataOk = true;
+    try {
+      await MindRepository.instance.ensureLoaded();
+    } catch (_) {
+      dataOk = false;
+    }
+    final user = AuthRepository.instance.currentUser;
+    await _json(request, HttpStatus.ok, {
+      'ok': true,
+      'version': kAppDisplayVersion,
+      'pid': pid,
+      'port': _server?.port,
+      'uptime_seconds': DateTime.now().difference(started).inSeconds,
+      'account': user?.displayName,
+      'account_id': user?.userId,
+      'data_ok': dataOk,
+    });
   }
 
   bool _authorized(HttpRequest request) {

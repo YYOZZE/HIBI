@@ -2,7 +2,9 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../../app/app_edition.dart';
 import '../../app/app_glass_styles.dart';
+import '../../app/app_theme.dart';
 import '../../app/frosted_background.dart';
 import '../../config/api_config.dart';
 import '../auth/github_login_page.dart';
@@ -965,7 +967,7 @@ class _AssistantDeskPageState extends State<AssistantDeskPage> {
     final cs = theme.colorScheme;
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: Colors.white.withOpacity(0.035),
+        color: kIsTsingEdition ? AppTheme.tsingCard : Colors.white.withOpacity(0.035),
         borderRadius: BorderRadius.circular(14),
         border: Border.all(color: cs.outline.withOpacity(0.28)),
       ),
@@ -1056,7 +1058,7 @@ class _AssistantDeskPageState extends State<AssistantDeskPage> {
     final cs = theme.colorScheme;
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: Colors.black.withOpacity(0.28),
+        color: kIsTsingEdition ? AppTheme.tsingCard : Colors.black.withOpacity(0.28),
         borderRadius: BorderRadius.circular(12),
         border: Border.all(color: cs.outline.withOpacity(0.28)),
       ),
@@ -1236,7 +1238,7 @@ class _AssistantDeskPageState extends State<AssistantDeskPage> {
                     decoration: BoxDecoration(
                       color: mine
                           ? cs.primary.withOpacity(0.18)
-                          : Colors.white.withOpacity(0.05),
+                          : (kIsTsingEdition ? const Color(0xFFF4FAFA) : Colors.white.withOpacity(0.05)),
                       borderRadius: BorderRadius.circular(10),
                       border: Border.all(color: cs.outline.withOpacity(0.2)),
                     ),
@@ -1404,7 +1406,9 @@ class _RosterCard extends StatelessWidget {
       child: SizedBox(
         width: width,
         child: Material(
-          color: selected ? cs.primary.withOpacity(0.14) : Colors.white.withOpacity(0.035),
+          color: selected
+              ? cs.primary.withOpacity(kIsTsingEdition ? 0.09 : 0.14)
+              : (kIsTsingEdition ? AppTheme.tsingCard : Colors.white.withOpacity(0.035)),
           borderRadius: BorderRadius.circular(10),
           child: InkWell(
             borderRadius: BorderRadius.circular(10),
@@ -1601,7 +1605,7 @@ class _LampDotState extends State<_LampDot> with SingleTickerProviderStateMixin 
   @override
   Widget build(BuildContext context) {
     final color = switch (widget.kind) {
-      _LampKind.idle => Colors.white.withOpacity(0.28),
+      _LampKind.idle => kIsTsingEdition ? AppTheme.tsingBorderStrong : Colors.white.withOpacity(0.28),
       _LampKind.showing => const Color(0xFFA5B4FC),
       _LampKind.working => const Color(0xFF38BDF8),
       _LampKind.done => const Color(0xFF4ADE80),

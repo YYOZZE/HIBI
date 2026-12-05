@@ -29,18 +29,18 @@ class McpToolOutcome {
 List<Map<String, dynamic>> hibiMcpToolSpecs() => [
       _tool(
         'list_mind_nodes',
-        '列出希比里全部思维节点的名字和要义。',
+        '列出希比里全部思维节点的名字、编号和要义。重名时后续操作请用编号。',
         {'type': 'object', 'properties': <String, dynamic>{}},
       ),
       _tool(
         'read_mind_node',
-        '读取一个思维节点的要义，以及白板上写下的文字。',
+        '读取一个思维节点的要义和画布上每个方块的文字。返回里带节点编号和方块编号，方便之后修改或连线。',
         {
           'type': 'object',
           'properties': {
+            'node_id': {'type': 'string', 'description': '节点编号。重名时必须用它'},
             'title': {'type': 'string', 'description': '思维节点的名字'},
           },
-          'required': ['title'],
         },
       ),
       _tool(
@@ -61,23 +61,89 @@ List<Map<String, dynamic>> hibiMcpToolSpecs() => [
         {
           'type': 'object',
           'properties': {
+            'node_id': {'type': 'string', 'description': '节点编号。重名时必须用它'},
             'title': {'type': 'string', 'description': '现在的名字'},
             'new_title': {'type': 'string'},
             'essence': {'type': 'string'},
           },
-          'required': ['title'],
         },
       ),
       _tool(
         'add_mind_note',
-        '在思维节点的白板上追加一条文字。',
+        '在思维节点的画布上放一个方块，用户打开该节点就能看见。不填坐标时排在现有内容下方，尺寸按文字长度计算。',
         {
           'type': 'object',
           'properties': {
+            'node_id': {'type': 'string', 'description': '节点编号。重名时必须用它'},
             'title': {'type': 'string', 'description': '思维节点的名字'},
             'text': {'type': 'string'},
+            'x': {'type': 'number', 'description': '方块左上角横坐标，可不填'},
+            'y': {'type': 'number', 'description': '方块左上角纵坐标，可不填'},
+            'width': {'type': 'number', 'description': '方块宽度，可不填'},
+            'height': {'type': 'number', 'description': '方块高度，可不填'},
           },
-          'required': ['title', 'text'],
+          'required': ['text'],
+        },
+      ),
+      _tool(
+        'add_mind_notes',
+        '一次在画布上放多个方块。items 里每一项可以带 text、x、y、width、height。',
+        {
+          'type': 'object',
+          'properties': {
+            'node_id': {'type': 'string'},
+            'title': {'type': 'string'},
+            'items': {
+              'type': 'array',
+              'items': {'type': 'object'},
+            },
+          },
+          'required': ['items'],
+        },
+      ),
+      _tool(
+        'update_mind_block',
+        '修改画布上已有方块的文字或位置、大小。block_id 来自读取节点时返回的编号。',
+        {
+          'type': 'object',
+          'properties': {
+            'node_id': {'type': 'string'},
+            'title': {'type': 'string'},
+            'block_id': {'type': 'string'},
+            'text': {'type': 'string'},
+            'x': {'type': 'number'},
+            'y': {'type': 'number'},
+            'width': {'type': 'number'},
+            'height': {'type': 'number'},
+          },
+          'required': ['block_id'],
+        },
+      ),
+      _tool(
+        'delete_mind_block',
+        '删掉画布上的一个方块。只在用户明确要求删除时调用。',
+        {
+          'type': 'object',
+          'properties': {
+            'node_id': {'type': 'string'},
+            'title': {'type': 'string'},
+            'block_id': {'type': 'string'},
+          },
+          'required': ['block_id'],
+        },
+      ),
+      _tool(
+        'create_mind_edge',
+        '在两个方块之间连一条线。from_id 和 to_id 是方块编号。',
+        {
+          'type': 'object',
+          'properties': {
+            'node_id': {'type': 'string'},
+            'title': {'type': 'string'},
+            'from_id': {'type': 'string'},
+            'to_id': {'type': 'string'},
+          },
+          'required': ['from_id', 'to_id'],
         },
       ),
       _tool(
@@ -86,9 +152,9 @@ List<Map<String, dynamic>> hibiMcpToolSpecs() => [
         {
           'type': 'object',
           'properties': {
+            'node_id': {'type': 'string'},
             'title': {'type': 'string'},
           },
-          'required': ['title'],
         },
       ),
       _tool(
@@ -239,6 +305,14 @@ Future<McpToolOutcome> callHibiTool(String name, Map<String, dynamic> args) asyn
       return _updateMind(args);
     case 'add_mind_note':
       return _addMindNote(args);
+    case 'add_mind_notes':
+      return _addMindNotes(args);
+    case 'update_mind_block':
+      return _updateMindBlock(args);
+    case 'delete_mind_block':
+      return _deleteMindBlock(args);
+    case 'create_mind_edge':
+      return _createMindEdge(args);
     case 'delete_mind_node':
       return _deleteMind(args);
     case 'list_schedule':
@@ -284,8 +358,9 @@ Future<McpToolOutcome> _listMind() async {
   }
   final lines = nodes.map((n) {
     final essence = n.essence.trim();
-    if (essence.isEmpty) return '「${n.title}」';
-    return '「${n.title}」：${_clip(essence, 80)}';
+    final head = '「${n.title}」（编号 ${n.id}）';
+    if (essence.isEmpty) return head;
+    return '$head：${_clip(essence, 80)}';
   }).join('\n');
   return McpToolOutcome(
     forAgent: '共 ${nodes.length} 个思维节点：\n$lines',
@@ -300,14 +375,15 @@ Future<McpToolOutcome> _readMind(Map<String, dynamic> args) async {
   final notes = <String>[];
   for (final raw in node.canvasItems) {
     final type = (raw['type'] ?? '').toString();
-    final text = (raw['text'] ?? raw['content'] ?? '').toString().trim();
+    final text = (raw['text'] ?? raw['content'] ?? raw['title'] ?? '').toString().trim();
     if (text.isEmpty) continue;
     if (type == 'line') continue;
-    notes.add(_clip(text, 500));
+    final id = (raw['id'] ?? '').toString();
+    notes.add('[$id] ${_clip(text, 500)}');
     if (notes.length >= 40) break;
   }
   final essence = node.essence.trim();
-  final buf = StringBuffer('思维节点「${node.title}」');
+  final buf = StringBuffer('思维节点「${node.title}」（编号 ${node.id}）');
   buf.writeln(essence.isEmpty ? '。还没有写要义。' : '。要义：${_clip(essence, 800)}');
   if (notes.isEmpty) {
     buf.write('白板上还没有文字。');
@@ -336,7 +412,7 @@ Future<McpToolOutcome> _createMind(Map<String, dynamic> args) async {
   final node = await MindRepository.instance.add(title, essence);
   final extra = essence.isEmpty ? '' : '，要义是「${_clip(essence, 40)}」';
   return McpToolOutcome(
-    forAgent: '已经新建思维节点「${node.title}」$extra。',
+    forAgent: '已经新建思维节点「${node.title}」$extra。编号 ${node.id}。',
     forUser: '新建了思维节点「${node.title}」$extra',
   );
 }
@@ -384,27 +460,232 @@ Future<McpToolOutcome> _addMindNote(Map<String, dynamic> args) async {
       isError: true,
     );
   }
-  var maxY = 24.0;
-  for (final raw in node.canvasItems) {
-    final y = (raw['y'] as num?)?.toDouble() ?? 0;
-    final h = (raw['h'] as num?)?.toDouble() ?? 50;
-    if (y + h > maxY) maxY = y + h;
-  }
-  node.canvasItems.add({
-    'id': 'blk_${DateTime.now().microsecondsSinceEpoch.toRadixString(16)}',
-    'type': 'block',
-    'x': 48.0,
-    'y': maxY + 24,
-    'w': 240.0,
-    'h': 72.0,
-    'text': text,
-  });
+  final block = _appendBlock(node, args, text);
   await MindRepository.instance.update(node);
   final clip = _clip(text.replaceAll('\n', ' '), 40);
   return McpToolOutcome(
-    forAgent: '已在思维节点「${node.title}」的白板上写下：$clip',
-    forUser: '在思维节点「${node.title}」里写下：「$clip」',
+    forAgent: '已在思维节点「${node.title}」的画布上放好方块：$clip。编号 ${block['id']}',
+    forUser: '在思维节点「${node.title}」的画布上放了一块：「$clip」',
   );
+}
+
+Future<McpToolOutcome> _addMindNotes(Map<String, dynamic> args) async {
+  final hit = await _findMind(args);
+  if (hit.error != null) return hit.error!;
+  final node = hit.node!;
+  final rawItems = args['items'];
+  if (rawItems is! List || rawItems.isEmpty) {
+    return const McpToolOutcome(
+      forAgent: 'items 需要是一组方块，每一项至少有 text。',
+      forUser: '想一次写入多块内容，但没有给出内容',
+      isError: true,
+    );
+  }
+  final ids = <String>[];
+  for (final raw in rawItems) {
+    if (raw is String) {
+      final text = raw.trim();
+      if (text.isEmpty) continue;
+      ids.add(_appendBlock(node, const {}, text)['id'] as String);
+      continue;
+    }
+    if (raw is! Map) continue;
+    final item = Map<String, dynamic>.from(raw);
+    final text = _str(item, 'text');
+    if (text.isEmpty) continue;
+    ids.add(_appendBlock(node, item, text)['id'] as String);
+  }
+  if (ids.isEmpty) {
+    return const McpToolOutcome(
+      forAgent: '这组方块里没有可用的文字。',
+      forUser: '想一次写入多块内容，但文字是空的',
+      isError: true,
+    );
+  }
+  await MindRepository.instance.update(node);
+  return McpToolOutcome(
+    forAgent: '已在思维节点「${node.title}」的画布上放好 ${ids.length} 个方块。编号：${ids.join('、')}',
+    forUser: '在思维节点「${node.title}」的画布上放了 ${ids.length} 块内容',
+  );
+}
+
+Future<McpToolOutcome> _updateMindBlock(Map<String, dynamic> args) async {
+  final hit = await _findMind(args);
+  if (hit.error != null) return hit.error!;
+  final node = hit.node!;
+  final blockId = _str(args, 'block_id');
+  final index = node.canvasItems.indexWhere((raw) => (raw['id'] ?? '').toString() == blockId);
+  if (index < 0) {
+    return McpToolOutcome(
+      forAgent: '思维节点「${node.title}」里没有编号为 $blockId 的方块。',
+      forUser: '想修改画布上的一块内容，但没有找到它',
+      isError: true,
+    );
+  }
+  final block = Map<String, dynamic>.from(node.canvasItems[index]);
+  if ((block['type'] ?? '').toString() == 'line') {
+    return const McpToolOutcome(
+      forAgent: '这个编号是一条连线，不能当方块修改。',
+      forUser: '想修改方块，但找到的是一条连线',
+      isError: true,
+    );
+  }
+  final changes = <String>[];
+  if (args.containsKey('text')) {
+    block['text'] = _str(args, 'text');
+    changes.add('文字已更新');
+  }
+  final x = _num(args, 'x');
+  final y = _num(args, 'y');
+  final width = _num(args, 'width');
+  final height = _num(args, 'height');
+  if (x != null) block['x'] = x;
+  if (y != null) block['y'] = y;
+  if (width != null) block['w'] = width.clamp(140.0, 900.0);
+  if (height != null) block['h'] = height.clamp(50.0, 4000.0);
+  if (x != null || y != null || width != null || height != null) {
+    changes.add('位置或大小已调整');
+  }
+  if (changes.isEmpty) {
+    return const McpToolOutcome(
+      forAgent: '没有要修改的文字或位置。',
+      forUser: '想修改画布上的一块内容，但没有说明改什么',
+      isError: true,
+    );
+  }
+  node.canvasItems[index] = block;
+  await MindRepository.instance.update(node);
+  return McpToolOutcome(
+    forAgent: '已修改方块 $blockId：${changes.join('，')}。',
+    forUser: '修改了思维节点「${node.title}」画布上的一块内容',
+  );
+}
+
+Future<McpToolOutcome> _deleteMindBlock(Map<String, dynamic> args) async {
+  final hit = await _findMind(args);
+  if (hit.error != null) return hit.error!;
+  final node = hit.node!;
+  final blockId = _str(args, 'block_id');
+  final before = node.canvasItems.length;
+  node.canvasItems.removeWhere((raw) {
+    final id = (raw['id'] ?? '').toString();
+    if (id == blockId) return true;
+    if ((raw['type'] ?? '').toString() != 'line') return false;
+    return (raw['fromId'] ?? '').toString() == blockId || (raw['toId'] ?? '').toString() == blockId;
+  });
+  if (node.canvasItems.length == before) {
+    return McpToolOutcome(
+      forAgent: '思维节点「${node.title}」里没有编号为 $blockId 的方块。',
+      forUser: '想删掉画布上的一块内容，但没有找到它',
+      isError: true,
+    );
+  }
+  await MindRepository.instance.update(node);
+  return McpToolOutcome(
+    forAgent: '已从思维节点「${node.title}」删掉方块 $blockId。',
+    forUser: '从思维节点「${node.title}」的画布上删掉了一块内容',
+  );
+}
+
+Future<McpToolOutcome> _createMindEdge(Map<String, dynamic> args) async {
+  final hit = await _findMind(args);
+  if (hit.error != null) return hit.error!;
+  final node = hit.node!;
+  final fromId = _str(args, 'from_id');
+  final toId = _str(args, 'to_id');
+  final from = _blockCenter(node, fromId);
+  final to = _blockCenter(node, toId);
+  if (from == null || to == null) {
+    return const McpToolOutcome(
+      forAgent: '连线的两端都要是这个节点里已有的方块编号。',
+      forUser: '想在画布上连线，但没有找到两端的方块',
+      isError: true,
+    );
+  }
+  final dx = to.dx - from.dx;
+  final dy = to.dy - from.dy;
+  final len = sqrt(dx * dx + dy * dy);
+  final ox = len == 0 ? 0.0 : -dy / len * 80;
+  final oy = len == 0 ? -80.0 : dx / len * 80;
+  final id = 'ln_${DateTime.now().microsecondsSinceEpoch.toRadixString(16)}';
+  node.canvasItems.add({
+    'id': id,
+    'type': 'line',
+    'fromId': fromId,
+    'toId': toId,
+    'cx': (from.dx + to.dx) / 2 + ox,
+    'cy': (from.dy + to.dy) / 2 + oy,
+    'startArrow': false,
+    'endArrow': true,
+    'isDashed': false,
+  });
+  await MindRepository.instance.update(node);
+  return McpToolOutcome(
+    forAgent: '已把方块 $fromId 连到 $toId。连线编号 $id。',
+    forUser: '在思维节点「${node.title}」的画布上连了一条线',
+  );
+}
+
+Map<String, dynamic> _appendBlock(MindNode node, Map<String, dynamic> args, String text) {
+  final givenX = _num(args, 'x');
+  final givenY = _num(args, 'y');
+  final size = _blockSize(text, _num(args, 'width'), _num(args, 'height'));
+  var y = givenY;
+  if (y == null) {
+    var maxY = 24.0;
+    for (final raw in node.canvasItems) {
+      if ((raw['type'] ?? '').toString() == 'line') continue;
+      final top = (raw['y'] as num?)?.toDouble() ?? 0;
+      final h = (raw['h'] as num?)?.toDouble() ?? 50;
+      if (top + h > maxY) maxY = top + h;
+    }
+    y = maxY + 28;
+  }
+  final block = <String, dynamic>{
+    'id': 'blk_${DateTime.now().microsecondsSinceEpoch.toRadixString(16)}_${node.canvasItems.length.toRadixString(16)}',
+    'type': 'block',
+    'x': givenX ?? 48.0,
+    'y': y,
+    'w': size.$1,
+    'h': size.$2,
+    'text': text,
+  };
+  node.canvasItems.add(block);
+  return block;
+}
+
+(double, double) _blockSize(String text, double? width, double? height) {
+  final wide = text.length > 80;
+  final w = (width ?? (wide ? 480.0 : 420.0)).clamp(240.0, 900.0);
+  if (height != null) return (w, height.clamp(72.0, 4000.0));
+  final perLine = max(8, ((w - 20) / 14).floor());
+  var lines = 0;
+  for (final para in text.split('\n')) {
+    final count = para.runes.length;
+    lines += max(1, (count / perLine).ceil());
+  }
+  if (lines == 0) lines = 1;
+  return (w, max(140.0, lines * 21.0 + 28.0).clamp(140.0, 4000.0));
+}
+
+double? _num(Map<String, dynamic> args, String key) {
+  if (!args.containsKey(key) || args[key] == null) return null;
+  final value = args[key];
+  if (value is num) return value.toDouble();
+  return double.tryParse('$value');
+}
+
+({double dx, double dy})? _blockCenter(MindNode node, String id) {
+  for (final raw in node.canvasItems) {
+    if ((raw['id'] ?? '').toString() != id) continue;
+    if ((raw['type'] ?? '').toString() == 'line') return null;
+    final x = (raw['x'] as num?)?.toDouble() ?? 0;
+    final y = (raw['y'] as num?)?.toDouble() ?? 0;
+    final w = (raw['w'] as num?)?.toDouble() ?? 200;
+    final h = (raw['h'] as num?)?.toDouble() ?? 80;
+    return (dx: x + w / 2, dy: y + h / 2);
+  }
+  return null;
 }
 
 Future<McpToolOutcome> _deleteMind(Map<String, dynamic> args) async {
@@ -422,19 +703,34 @@ Future<McpToolOutcome> _deleteMind(Map<String, dynamic> args) async {
 Future<({MindNode? node, McpToolOutcome? error})> _findMind(
   Map<String, dynamic> args,
 ) async {
+  final nodeId = _str(args, 'node_id');
   final title = _str(args, 'title');
+  final repo = MindRepository.instance;
+  await repo.ensureLoaded();
+  if (nodeId.isNotEmpty) {
+    final matches = repo.nodes.where((n) => n.id == nodeId).toList();
+    if (matches.isEmpty) {
+      return (
+        node: null,
+        error: McpToolOutcome(
+          forAgent: '没有编号为 $nodeId 的思维节点。',
+          forUser: '没有找到要操作的思维节点',
+          isError: true,
+        ),
+      );
+    }
+    return (node: matches.single, error: null);
+  }
   if (title.isEmpty) {
     return (
       node: null,
       error: const McpToolOutcome(
-        forAgent: '需要思维节点的名字。',
+        forAgent: '需要思维节点的名字或编号。',
         forUser: '想操作思维节点，但没有给出名字',
         isError: true,
       ),
     );
   }
-  final repo = MindRepository.instance;
-  await repo.ensureLoaded();
   final matches = repo.nodes.where((n) => n.title == title).toList();
   if (matches.isEmpty) {
     return (
@@ -447,10 +743,11 @@ Future<({MindNode? node, McpToolOutcome? error})> _findMind(
     );
   }
   if (matches.length > 1) {
+    final ids = matches.map((n) => n.id).join('、');
     return (
       node: null,
       error: McpToolOutcome(
-        forAgent: '有多个叫「$title」的思维节点，无法确定是哪一个。',
+        forAgent: '有多个叫「$title」的思维节点，请改用编号：$ids。',
         forUser: '有多个叫「$title」的思维节点，没有继续操作',
         isError: true,
       ),
@@ -487,12 +784,21 @@ Future<McpToolOutcome> _listSchedule(Map<String, dynamic> args) async {
 
 Future<McpToolOutcome> _createSchedule(Map<String, dynamic> args) async {
   final title = _str(args, 'title');
+  final badTime = _timeFormatError(args, const ['start_time', 'end_time']);
+  if (badTime != null) return badTime;
   final start = _parseTime(args['start_time']);
   final end = _parseTime(args['end_time']);
-  if (title.isEmpty || start == null || end == null) {
+  if (title.isEmpty) {
     return const McpToolOutcome(
-      forAgent: '新建日程需要标题、开始时间和结束时间。',
-      forUser: '想新建日程，但时间或标题不完整',
+      forAgent: '新建日程需要标题。',
+      forUser: '想新建日程，但没有标题',
+      isError: true,
+    );
+  }
+  if (start == null || end == null) {
+    return const McpToolOutcome(
+      forAgent: '新建日程需要开始时间和结束时间，格式如 2026-12-08T09:00:00。',
+      forUser: '想新建日程，但没有写完整的时间',
       isError: true,
     );
   }
@@ -545,6 +851,8 @@ Future<McpToolOutcome> _updateSchedule(Map<String, dynamic> args) async {
     changes.add('标题改为「$newTitle」');
     ev.title = newTitle;
   }
+  final badTime = _timeFormatError(args, const ['start_time', 'end_time']);
+  if (badTime != null) return badTime;
   final start = _parseTime(args['start_time']);
   final end = _parseTime(args['end_time']);
   if (start != null) ev.startTime = start;
@@ -815,7 +1123,8 @@ McpToolOutcome _profile() {
       ? '@${user.githubLogin}'
       : user.displayName;
   return McpToolOutcome(
-    forAgent: '当前是$kind，显示名「$who」。希比版本 $kAppDisplayVersion。',
+    forAgent:
+        '当前是$kind，显示名「$who」，账号编号 ${user.userId}。这一路和正在使用的界面是同一个账号。希比版本 $kAppDisplayVersion。',
     forUser: '查看了「我的」，当前是$kind「$who」',
   );
 }
@@ -915,6 +1224,20 @@ DateTime? _parseTime(Object? raw) {
   final text = (raw ?? '').toString().trim();
   if (text.isEmpty) return null;
   return DateTime.tryParse(text);
+}
+
+McpToolOutcome? _timeFormatError(Map<String, dynamic> args, List<String> keys) {
+  for (final key in keys) {
+    if (!args.containsKey(key) || args[key] == null) continue;
+    final text = args[key].toString().trim();
+    if (text.isEmpty || DateTime.tryParse(text) != null) continue;
+    return McpToolOutcome(
+      forAgent: '时间格式无法解析：「$text」。请用 2026-12-08T09:00:00。',
+      forUser: '想写日程，但时间格式读不懂',
+      isError: true,
+    );
+  }
+  return null;
 }
 
 String _when(ScheduleEvent e) {

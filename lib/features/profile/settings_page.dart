@@ -5,7 +5,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-import '../../app/app_version.dart';
+import '../../app/app_edition.dart';
 import '../../app/app_glass_styles.dart';
 import '../../app/frosted_background.dart';
 import '../../app/theme_notifier.dart';
@@ -122,7 +122,7 @@ class _SettingsPageState extends State<SettingsPage> {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
     final isZh = Localizations.localeOf(context).languageCode.toLowerCase().startsWith('zh');
-    final appName = isZh ? '希比-2023' : 'hibi-2023';
+    final appName = editionTitle(chinese: isZh);
 
     return Scaffold(
       backgroundColor: Colors.transparent,
@@ -303,8 +303,8 @@ class _SettingsPageState extends State<SettingsPage> {
                           icon: Icons.info_outline,
                           title: '关于$appName',
                           subtitle: hasUpdate
-                              ? '版本 $kAppDisplayVersion · 发现新版本 ${updateStatus.manifest.latestVersion}'
-                              : '版本 $kAppDisplayVersion',
+                              ? '版本 $kEditionVersionLabel · 发现新版本 ${updateStatus.manifest.latestVersion}'
+                              : '版本 $kEditionVersionLabel',
                           onTap: () {
                             Navigator.of(context).push(
                               MaterialPageRoute<void>(

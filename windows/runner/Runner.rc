@@ -89,6 +89,16 @@ BEGIN
     BEGIN
         BLOCK "040904e4"
         BEGIN
+#ifdef HIBI_EDITION_TSING
+            VALUE "CompanyName", "TSINGCOOP" "\0"
+            VALUE "FileDescription", "青合作社-项目管理" "\0"
+            VALUE "FileVersion", VERSION_AS_STRING "\0"
+            VALUE "InternalName", "TSING-PM" "\0"
+            VALUE "LegalCopyright", "Copyright (C) 2026 TSINGCOOP. All rights reserved." "\0"
+            VALUE "OriginalFilename", "TSING-PM.exe" "\0"
+            VALUE "ProductName", "TSING-PM" "\0"
+            VALUE "ProductVersion", VERSION_AS_STRING "\0"
+#else
             VALUE "CompanyName", "com.hibi" "\0"
             VALUE "FileDescription", "hibi-2023" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
@@ -97,6 +107,7 @@ BEGIN
             VALUE "OriginalFilename", "jideshi_hibi.exe" "\0"
             VALUE "ProductName", "hibi-2023" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"
+#endif
         END
     END
     BLOCK "VarFileInfo"

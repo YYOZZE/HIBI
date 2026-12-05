@@ -4,7 +4,14 @@ project(jideshi_hibi LANGUAGES CXX)
 
 # The name of the executable created for the application. Change this to change
 # the on-disk name of your application.
-set(BINARY_NAME "jideshi_hibi")
+# 青合作社定制版由 HB-TSING版本/build_release.ps1 设置 HIBI_EDITION=tsing。
+if(DEFINED ENV{HIBI_EDITION} AND "$ENV{HIBI_EDITION}" STREQUAL "tsing")
+  set(BINARY_NAME "TSING-PM")
+  string(APPEND CMAKE_RC_FLAGS " /DHIBI_EDITION_TSING")
+  add_compile_definitions(HIBI_EDITION_TSING)
+else()
+  set(BINARY_NAME "jideshi_hibi")
+endif()
 
 # Explicitly opt in to modern CMake behaviors to avoid warnings with recent
 # versions of CMake.

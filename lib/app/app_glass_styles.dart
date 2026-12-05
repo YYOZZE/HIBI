@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'app_theme.dart';
 import 'app_theme_extension.dart';
 import 'theme_notifier.dart';
 
@@ -12,7 +13,28 @@ class AppGlassStyles {
   static const double radiusSmall = 12;
 
   /// 与 AuthFormStyles.glassPanel 一致，作为唯一来源供各 feature 使用
+  static bool _isTsingPaper(BuildContext context) {
+    final ext = Theme.of(context).extension<HibiThemeExtension>();
+    return ext != null &&
+        !ext.useImageBackground &&
+        ext.solidBackgroundColor == AppTheme.tsingPaper;
+  }
+
   static BoxDecoration glassDecoration(BuildContext context) {
+    if (_isTsingPaper(context)) {
+      return BoxDecoration(
+        color: AppTheme.tsingCard,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: AppTheme.tsingBorder),
+        boxShadow: const [
+          BoxShadow(
+            color: Color.fromRGBO(84, 84, 84, 0.10),
+            blurRadius: 28,
+            offset: Offset(0, 12),
+          ),
+        ],
+      );
+    }
     final ext = Theme.of(context).extension<HibiThemeExtension>();
     final isAstralPhantasm = ext?.themeId == AppThemeId.astralPhantasm;
     final outline = Theme.of(context).colorScheme.outline;
@@ -33,14 +55,16 @@ class AppGlassStyles {
     EdgeInsetsGeometry margin = EdgeInsets.zero,
     EdgeInsetsGeometry padding = EdgeInsets.zero,
   }) {
+    final tsing = _isTsingPaper(context);
     final ext = Theme.of(context).extension<HibiThemeExtension>();
     final isAstralPhantasm = ext?.themeId == AppThemeId.astralPhantasm;
+    final radius = tsing ? 18.0 : (isAstralPhantasm ? 22.0 : AppGlassStyles.radius);
     Widget wrapped = DecoratedBox(
       decoration: glassDecoration(context),
       child: Material(
         color: Colors.transparent,
         clipBehavior: Clip.antiAlias,
-        borderRadius: BorderRadius.circular(isAstralPhantasm ? 22 : radius),
+        borderRadius: BorderRadius.circular(radius),
         child: padding != EdgeInsets.zero ? Padding(padding: padding, child: child) : child,
       ),
     );
@@ -64,5 +88,6 @@ class AppGlassStyles {
       Theme.of(context).colorScheme.surfaceContainerHigh;
 
   /// 输入框填充色（与登录页输入统一）
-  static Color inputFill(BuildContext context) => Colors.white.withOpacity(0.04);
+  static Color inputFill(BuildContext context) =>
+      _isTsingPaper(context) ? const Color(0xFFF4FAFA) : Colors.white.withOpacity(0.04);
 }

@@ -30,7 +30,12 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   // Chinese system UI -> Chinese title, otherwise English title.
   const bool is_chinese_ui =
       PRIMARYLANGID(::GetUserDefaultUILanguage()) == LANG_CHINESE;
+#ifdef HIBI_EDITION_TSING
+  const wchar_t* app_title =
+      is_chinese_ui ? L"\u9752\u5408\u4F5C\u793E-\u9879\u76EE\u7BA1\u7406" : L"TSING-PM";
+#else
   const wchar_t* app_title = is_chinese_ui ? L"\u5E0C\u6BD4-2023" : L"hibi-2023";
+#endif
   if (!window.Create(app_title, origin, size)) {
     return EXIT_FAILURE;
   }

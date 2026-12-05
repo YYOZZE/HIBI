@@ -34,7 +34,7 @@ Future<void> showAgentMcpDialog(BuildContext context) async {
                   ),
                   const SizedBox(height: 8),
                   Text(
-                    '连上后，名字会出现在右侧五位助手下面，旁边是绿灯。点这个名字，就能看到它做了什么。',
+                    '连上后，名字会出现在右侧五位助手下面，旁边是绿灯。点这个名字，就能看到它做了什么。希比重启后如果端口变了，Agent 读用户目录里的 hibi.mcp.json 即可，不用改配置。',
                     style: theme.textTheme.bodySmall?.copyWith(
                       color: cs.onSurfaceVariant,
                       height: 1.4,
